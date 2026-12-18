@@ -1,6 +1,6 @@
 import { dbService } from '@/db/sqlite-service';
 import { DCRReportData, DCRShowGroup, DCRRow } from '@/types';
-import { getLocalDateString } from '@/lib/utils';
+import { getLocalDateString, showTimeSortSql } from '@/lib/utils';
 
 export const reportService = {
   async generateDCRReport(selectedDate: string, cinemaName = 'Booking System'): Promise<DCRReportData> {
@@ -13,19 +13,32 @@ export const reportService = {
       LEFT JOIN movies m ON s.movie_id = m.id
       LEFT JOIN screens sc ON s.screen_id = sc.id
       WHERE s.is_active = 1 AND (s.show_date = ? OR s.id IN (SELECT show_id FROM bookings WHERE booking_date = ?))
-      ORDER BY s.start_time ASC, s.id ASC
+      ORDER BY ${showTimeSortSql('s.start_time')} ASC, s.id ASC
     `, [selectedDate, selectedDate]);
 
     const seatClasses = dbService.query<any>("SELECT * FROM seat_classes WHERE is_active = 1 ORDER BY display_order ASC");
 
-    // Strictly query tickets for this show date
+    // One row per booked seat for this show date. Tickets carry no seat id, but a booking
+    // issues one CUSTOMER ticket per seat in seat order, so pair the nth seat with the nth
+    // ticket; joining on booking_id alone would repeat every seat once per ticket.
     const ticketItems = dbService.query<any>(`
-      SELECT bs.*, b.show_id, b.booking_date, b.is_gst_applied, t.ticket_no
-      FROM booking_seats bs
-      JOIN bookings b ON bs.booking_id = b.id
-      LEFT JOIN tickets t ON t.booking_id = b.id AND t.copy_type = 'CUSTOMER'
-      WHERE b.booking_date = ? AND b.status = 'BOOKED'
-      ORDER BY t.ticket_no ASC
+      WITH seat_rows AS (
+        SELECT bs.*, b.show_id, b.booking_date, b.is_gst_applied,
+               ROW_NUMBER() OVER (PARTITION BY bs.booking_id ORDER BY bs.id) AS seat_seq
+        FROM booking_seats bs
+        JOIN bookings b ON bs.booking_id = b.id
+        WHERE b.booking_date = ? AND b.status = 'BOOKED'
+      ),
+      customer_tickets AS (
+        SELECT booking_id, ticket_no,
+               ROW_NUMBER() OVER (PARTITION BY booking_id ORDER BY CAST(ticket_no AS INTEGER), id) AS ticket_seq
+        FROM tickets
+        WHERE copy_type = 'CUSTOMER'
+      )
+      SELECT sr.*, ct.ticket_no
+      FROM seat_rows sr
+      LEFT JOIN customer_tickets ct ON ct.booking_id = sr.booking_id AND ct.ticket_seq = sr.seat_seq
+      ORDER BY ct.ticket_no ASC
     `, [selectedDate]);
 
     // Payment Modes breakdown for the selected show date
@@ -215,7 +228,7 @@ export const reportService = {
       LEFT JOIN movie_types mt ON m.movie_type_id = mt.id
       LEFT JOIN screens sc ON s.screen_id = sc.id
       WHERE s.is_active = 1 AND (s.show_date = ? OR s.id IN (SELECT show_id FROM bookings WHERE booking_date = ?))
-      ORDER BY s.start_time ASC, s.id ASC
+      ORDER BY ${showTimeSortSql('s.start_time')} ASC, s.id ASC
     `, [today, today]);
 
     let totalCapacity = 0;

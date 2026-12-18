@@ -54,3 +54,17 @@ export function formatDateDisplay(dateStr: string, pattern = 'dd MMM yyyy'): str
     return dateStr;
   }
 }
+
+/**
+ * SQL expression giving a show time's minutes since midnight, for ORDER BY.
+ * Start times are stored as text like "09:30 PM" (or "21:30"), which sort wrongly as strings.
+ */
+export function showTimeSortSql(column: string): string {
+  const hour = `CAST(substr(${column}, 1, instr(${column}, ':') - 1) AS INTEGER)`;
+  const minute = `CAST(substr(${column}, instr(${column}, ':') + 1, 2) AS INTEGER)`;
+  return `(CASE
+    WHEN upper(${column}) LIKE '%PM' THEN (${hour} % 12 + 12) * 60 + ${minute}
+    WHEN upper(${column}) LIKE '%AM' THEN (${hour} % 12) * 60 + ${minute}
+    ELSE ${hour} * 60 + ${minute}
+  END)`;
+}

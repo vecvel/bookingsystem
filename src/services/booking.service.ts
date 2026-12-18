@@ -78,9 +78,15 @@ export const bookingService = {
       return { seat, calc };
     });
 
-    const timestamp = Date.now();
+    // Next number in today's sequence. The suffix used to be the clock's last 4 digits,
+    // which collided with the UNIQUE booking_no on a busy day.
     const dateStr = getLocalDateString().replace(/-/g, '');
-    const bookingNo = `BK-${dateStr}-${String(timestamp).slice(-4)}`;
+    const prefix = `BK-${dateStr}-`;
+    const lastNo = dbService.queryOne<{ last_no: number | null }>(
+      "SELECT MAX(CAST(substr(booking_no, ?) AS INTEGER)) AS last_no FROM bookings WHERE booking_no LIKE ?",
+      [prefix.length + 1, `${prefix}%`]
+    );
+    const bookingNo = `${prefix}${String((lastNo?.last_no ?? 0) + 1).padStart(4, '0')}`;
 
     const bookingRes = dbService.run(`
       INSERT INTO bookings (

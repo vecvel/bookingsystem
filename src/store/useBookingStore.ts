@@ -186,7 +186,7 @@ export const useBookingStore = create<BookingState>((set, get) => ({
     const { selectedSeatIds, seats } = get();
     const seat = seats.find((s) => s.id === seatId);
 
-    if (!seat || seat.status === 'BOOKED' || seat.status === 'BLOCKED' || seat.status === 'AISLE') {
+    if (!seat || seat.status === 'BOOKED' || seat.status === 'BLOCKED') {
       return;
     }
 
@@ -288,9 +288,10 @@ export const useBookingStore = create<BookingState>((set, get) => ({
         );
         const priceObj = showPriceObj || basePriceObj;
 
+        // is_aisle only draws a walkway gap after the seat; the seat itself stays sellable.
         const seatStatus: SeatStatus = isBooked
           ? 'BOOKED'
-          : (seat.is_blocked ? 'BLOCKED' : (seat.is_aisle ? 'AISLE' : 'AVAILABLE'));
+          : (seat.is_blocked ? 'BLOCKED' : 'AVAILABLE');
 
         return {
           ...seat,

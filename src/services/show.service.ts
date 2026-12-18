@@ -1,6 +1,6 @@
 import { dbService } from '@/db/sqlite-service';
 import { Show } from '@/types';
-import { getLocalDateString } from '@/lib/utils';
+import { getLocalDateString, showTimeSortSql } from '@/lib/utils';
 
 export const showService = {
   async getShows(options?: { date?: string; screenId?: number; activeOnly?: boolean }): Promise<Show[]> {
@@ -39,7 +39,7 @@ export const showService = {
       params.push(screenId);
     }
 
-    sql += ' ORDER BY s.start_time ASC, s.id DESC';
+    sql += ` ORDER BY ${showTimeSortSql('s.start_time')} ASC, s.id DESC`;
 
     return dbService.query<Show>(sql, params);
   },

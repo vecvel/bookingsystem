@@ -16,6 +16,7 @@ import {
   Ban,
   Receipt,
   TrendingUp,
+  FileDown,
 } from 'lucide-react';
 import { cn, getLocalDateString } from '@/lib/utils';
 
@@ -25,6 +26,7 @@ export const DCRReportPage: React.FC = () => {
   const [reportData, setReportData] = useState<DCRReportData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
+  const [isSavingPDF, setIsSavingPDF] = useState(false);
 
   useEffect(() => {
     fetchSettings();
@@ -82,6 +84,46 @@ export const DCRReportPage: React.FC = () => {
       console.error('Print failed:', e);
     } finally {
       setIsPrinting(false);
+    }
+  };
+
+  const handleSavePDF = async () => {
+    if (!reportData) return;
+    setIsSavingPDF(true);
+    try {
+      const htmlContent = generateDCRHtml({
+        reportData,
+        cinema,
+        orientation: 'landscape',
+        pageSize: 'A4',
+      });
+      const fileName = `DCR_Report_${selectedDate}`;
+
+      if (window.electronAPI?.saveDCRPDF) {
+        await window.electronAPI.saveDCRPDF({
+          htmlContent,
+          orientation: 'landscape',
+          pageSize: 'A4',
+          defaultFileName: `${fileName}.pdf`,
+        });
+      } else {
+        // Browser fallback: open the report and let the print dialog's
+        // "Save as PDF" destination write the file (title becomes the default name).
+        const pdfWindow = window.open('', '_blank');
+        if (!pdfWindow) return;
+        pdfWindow.document.write(htmlContent);
+        pdfWindow.document.title = fileName;
+        pdfWindow.document.close();
+        pdfWindow.focus();
+        setTimeout(() => {
+          pdfWindow.print();
+          pdfWindow.close();
+        }, 350);
+      }
+    } catch (e) {
+      console.error('Save PDF failed:', e);
+    } finally {
+      setIsSavingPDF(false);
     }
   };
 
@@ -144,6 +186,26 @@ export const DCRReportPage: React.FC = () => {
           <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={isLoading || !reportData} className="cursor-pointer">
             <Download className="w-3.5 h-3.5 mr-1" />
             CSV Export
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleSavePDF}
+            disabled={isLoading || isSavingPDF || !reportData}
+            className="cursor-pointer"
+          >
+            {isSavingPDF ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                Saving...
+              </>
+            ) : (
+              <>
+                <FileDown className="w-3.5 h-3.5 mr-1" />
+                Save PDF
+              </>
+            )}
           </Button>
 
           <Button
